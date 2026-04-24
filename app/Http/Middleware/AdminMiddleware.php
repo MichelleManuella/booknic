@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -10,10 +11,12 @@ class AdminMiddleware
 {
     public function handle(Request $request, Closure $next)
     {
-        if (Auth::check() && Auth::user()->isAdmin()) {
+        $currentUser = Auth::user();
+
+        if (Auth::check() && $currentUser instanceof User && $currentUser->isAdmin()) {
             return $next($request);
         }
-        
-        return redirect('/dashboard')->with('error', 'Anda tidak memiliki akses ke halaman ini!');
+
+        return redirect()->route('login')->with('error', 'Anda tidak memiliki akses ke halaman ini!');
     }
 }

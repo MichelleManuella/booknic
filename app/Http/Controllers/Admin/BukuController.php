@@ -14,23 +14,31 @@ class BukuController extends Controller
     public function index(Request $request)
     {
         $query = Buku::query();
-        
+
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('judul', 'like', "%{$search}%")
-                  ->orWhere('penulis', 'like', "%{$search}%");
+                    ->orWhere('penulis', 'like', "%{$search}%")
+                    ->orWhere('deskripsi', 'like', "%{$search}%");
             });
         }
-        
+
         if ($request->filled('kategori')) {
             $query->where('kategori_id', $request->kategori);
         }
-        
+
         $bukus = $query->with('kategori')->paginate(10);
         $kategoris = Kategori::all();
-        
+
         return view('admin.buku.index', compact('bukus', 'kategoris'));
+    }
+
+    public function show($id)
+    {
+        $buku = Buku::with('kategori')->findOrFail($id);
+
+        return view('admin.buku.show', compact('buku'));
     }
 
     // Form tambah buku
@@ -48,6 +56,7 @@ class BukuController extends Controller
             'penulis' => 'required',
             'stok' => 'required|integer|min:1',
             'kategori_id' => 'nullable|exists:kategoris,id',
+            'deskripsi' => 'nullable|string',
             'cover' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
         ]);
 
@@ -55,6 +64,7 @@ class BukuController extends Controller
             'judul' => $request->judul,
             'penulis' => $request->penulis,
             'penerbit' => $request->penerbit,
+            'deskripsi' => $request->deskripsi,
             'stok' => $request->stok,
             'stok_tersedia' => $request->stok,
             'kategori_id' => $request->kategori_id,
@@ -88,6 +98,7 @@ class BukuController extends Controller
             'penulis' => 'required',
             'stok' => 'required|integer|min:1',
             'kategori_id' => 'nullable|exists:kategoris,id',
+            'deskripsi' => 'nullable|string',
             'cover' => 'nullable|image|mimes:jpeg,png,jpg|max:2048',
         ]);
 
@@ -98,6 +109,7 @@ class BukuController extends Controller
             'judul' => $request->judul,
             'penulis' => $request->penulis,
             'penerbit' => $request->penerbit,
+            'deskripsi' => $request->deskripsi,
             'stok' => $request->stok,
             'stok_tersedia' => $stokTersediaBaru,
             'kategori_id' => $request->kategori_id,
@@ -120,11 +132,11 @@ class BukuController extends Controller
     public function destroy($id)
     {
         $buku = Buku::findOrFail($id);
-        
+
         if ($buku->cover) {
             Storage::disk('public')->delete($buku->cover);
         }
-        
+
         $buku->delete();
         return redirect()->route('admin.buku.index')->with('success', 'Buku berhasil dihapus!');
     }

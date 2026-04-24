@@ -23,13 +23,32 @@ class AdminController extends Controller
             ->count();
         $totalDendaMenunggu = Peminjaman::where('status', 'denda_menunggu')
             ->sum('denda_nominal');
-        
+        $riwayatQuery = Peminjaman::query();
+        $totalRiwayat = (clone $riwayatQuery)->count();
+        $totalSelesai = (clone $riwayatQuery)
+            ->where('status', 'dikembalikan')
+            ->count();
+        $totalDitolak = (clone $riwayatQuery)
+            ->where('status', 'ditolak')
+            ->count();
+        $totalTerlambat = (clone $riwayatQuery)
+            ->where(function ($lateQuery) {
+                $lateQuery->where(function ($activeLateQuery) {
+                    $activeLateQuery->whereIn('status', ['disetujui', 'dipinjam'])
+                        ->whereDate('tanggal_kembali_rencana', '<', today());
+                })->orWhere(function ($returnedLateQuery) {
+                    $returnedLateQuery->where('status', 'dikembalikan')
+                        ->whereColumn('tanggal_kembali', '>', 'tanggal_kembali_rencana');
+                });
+            })
+            ->count();
+
         // AKTIVITAS TERBARU
         $aktivitas = ActivityLog::with('user')
             ->orderBy('created_at', 'desc')
             ->limit(5)
             ->get();
-        
+
         // REKOMENDASI BUKU (Top 4 paling sering dipinjam)
         $rekomendasiBuku = Peminjaman::select('buku_id', DB::raw('count(*) as total'))
             ->with('buku')
@@ -41,7 +60,7 @@ class AdminController extends Controller
             ->map(function ($item) {
                 return $item->buku;
             })->filter();
-        
+
         // Jika kurang dari 4, tambahkan buku terbaru
         if ($rekomendasiBuku->count() < 4) {
             $existingIds = $rekomendasiBuku->pluck('id')->toArray();
@@ -51,11 +70,19 @@ class AdminController extends Controller
                 ->get();
             $rekomendasiBuku = $rekomendasiBuku->concat($newBooks);
         }
-        
+
         return view('admin.dashboard', compact(
-            'totalUsers', 'totalBuku', 'totalDipinjamHariIni', 
-            'totalSedangDipinjam', 'totalDendaMenunggu', 
-            'aktivitas', 'rekomendasiBuku'
+            'totalUsers',
+            'totalBuku',
+            'totalDipinjamHariIni',
+            'totalSedangDipinjam',
+            'totalDendaMenunggu',
+            'totalRiwayat',
+            'totalSelesai',
+            'totalDitolak',
+            'totalTerlambat',
+            'aktivitas',
+            'rekomendasiBuku'
         ));
     }
 }

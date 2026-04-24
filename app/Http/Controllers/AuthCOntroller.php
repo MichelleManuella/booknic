@@ -30,7 +30,13 @@ class AuthController extends Controller
 
         if (Auth::attempt($credentials, $request->boolean('remember'))) {
             $request->session()->regenerate();
-            return redirect()->intended(route('dashboard'));
+
+            $currentUser = Auth::user();
+            $defaultRoute = $currentUser instanceof User && $currentUser->isAdmin()
+                ? 'admin.dashboard'
+                : 'dashboard';
+
+            return redirect()->intended(route($defaultRoute));
         }
 
         return back()->withErrors([
@@ -45,23 +51,32 @@ class AuthController extends Controller
             'name'     => ['required', 'string', 'max:255'],
             'email'    => ['required', 'string', 'email', 'max:255', 'unique:users'],
             'password' => ['required', 'string', 'min:8', 'confirmed'],
+            'status'   => ['required', 'in:siswa,guru,lainnya'],
         ], [
             'name.required'      => 'Nama wajib diisi.',
             'email.required'     => 'Email wajib diisi.',
             'email.unique'       => 'Email sudah digunakan.',
             'password.min'       => 'Password minimal 8 karakter.',
             'password.confirmed' => 'Konfirmasi password tidak cocok.',
+            'status.required'    => 'Status wajib dipilih.',
+            'status.in'          => 'Status yang dipilih tidak valid.',
         ]);
 
         $user = User::create([
             'name'     => $validated['name'],
             'email'    => $validated['email'],
             'password' => Hash::make($validated['password']),
+            'role'     => 'peminjam',
+            'status'   => $validated['status'],
         ]);
 
         Auth::login($user);
 
-        return redirect()->route('dashboard');
+        $defaultRoute = $user->isAdmin()
+            ? 'admin.dashboard'
+            : 'dashboard';
+
+        return redirect()->route($defaultRoute);
     }
 
     // ─── LOGOUT ──────────────────────────────────

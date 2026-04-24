@@ -14,9 +14,13 @@ class DashboardController extends Controller
 {
     public function index()
     {
-        $isAdmin = Auth::user()->isAdmin();
+        $currentUser = Auth::user();
+        $isAdmin = $currentUser instanceof User ? $currentUser->isAdmin() : false;
         $userId = Auth::id();
-        
+        $riwayatQuery = $isAdmin
+            ? Peminjaman::query()
+            : Peminjaman::where('user_id', $userId);
+
         // ========== STATISTIK ==========
         if ($isAdmin) {
             // ADMIN: lihat semua data
@@ -42,7 +46,26 @@ class DashboardController extends Controller
                 ->where('status', 'denda_menunggu')
                 ->sum('denda_nominal');
         }
-        
+
+        $totalRiwayat = (clone $riwayatQuery)->count();
+        $totalSelesai = (clone $riwayatQuery)
+            ->where('status', 'dikembalikan')
+            ->count();
+        $totalDitolak = (clone $riwayatQuery)
+            ->where('status', 'ditolak')
+            ->count();
+        $totalTerlambat = (clone $riwayatQuery)
+            ->where(function ($lateQuery) {
+                $lateQuery->where(function ($activeLateQuery) {
+                    $activeLateQuery->whereIn('status', ['disetujui', 'dipinjam'])
+                        ->whereDate('tanggal_kembali_rencana', '<', today());
+                })->orWhere(function ($returnedLateQuery) {
+                    $returnedLateQuery->where('status', 'dikembalikan')
+                        ->whereColumn('tanggal_kembali', '>', 'tanggal_kembali_rencana');
+                });
+            })
+            ->count();
+
         // ========== AKTIVITAS TERBARU ==========
         if ($isAdmin) {
             // ADMIN: lihat semua aktivitas
@@ -58,7 +81,7 @@ class DashboardController extends Controller
                 ->limit(5)
                 ->get();
         }
-        
+
         // ========== REKOMENDASI BUKU (sama untuk semua role) ==========
         $rekomendasiBuku = Peminjaman::select('buku_id', DB::raw('count(*) as total'))
             ->with('buku')
@@ -70,7 +93,7 @@ class DashboardController extends Controller
             ->map(function ($item) {
                 return $item->buku;
             })->filter();
-        
+
         if ($rekomendasiBuku->count() < 4) {
             $existingIds = $rekomendasiBuku->pluck('id')->toArray();
             $newBooks = Buku::whereNotIn('id', $existingIds)
@@ -79,10 +102,19 @@ class DashboardController extends Controller
                 ->get();
             $rekomendasiBuku = $rekomendasiBuku->concat($newBooks);
         }
-        
+
         return view('dashboard', compact(
-            'totalUsers', 'totalDipinjamHariIni', 'totalSedangDipinjam', 'totalDendaMenunggu',
-            'aktivitas', 'rekomendasiBuku', 'isAdmin'
+            'totalUsers',
+            'totalDipinjamHariIni',
+            'totalSedangDipinjam',
+            'totalDendaMenunggu',
+            'totalRiwayat',
+            'totalSelesai',
+            'totalDitolak',
+            'totalTerlambat',
+            'aktivitas',
+            'rekomendasiBuku',
+            'isAdmin'
         ));
     }
 }
